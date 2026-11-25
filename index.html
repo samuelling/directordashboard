@@ -1310,6 +1310,18 @@ function recipeEdit(r) {
 var STUDY_LEVEL = {ready: ["Everything on file", "ok"], mostly: ["Analyzable, with gaps", "warn"], partial: ["Incomplete", "bad"],
   no: ["Not usable as is", "bad"], derived: ["Derived analysis", "idle"]};
 var STUDY_STIM = {yes: ["On file", "ok"], no: ["Not found", "bad"], unknown: ["Unknown", "warn"]};
+/* Publication status is matched by hand against the lab's publication list (LingLab, scc-inventory/build_catalogue.py);
+   the weekly cluster scan carries it along but does not redo it. */
+var STUDY_PUB = {yes: ["Published", "ok"], related: ["Linked to a paper", "idle"], no: ["Not published", "warn"], unknown: ["Not checked", "idle"]};
+var STUDY_PUB_HELP = {yes: "This folder holds the data behind the paper.", related: "A pilot, earlier version, copy or model for a published study. Its own data are not the published set."};
+var STUDY_PUB_MAYBE = {yes: "Probably the data behind this paper. The match rests on design, owner and subject count; no manuscript files in the folder confirm it.",
+  related: "Probably a pilot, earlier version, copy or model for this published study. The folder does not say for certain."};
+function studyPubCell(s) {
+  if (!STUDY_PUB[s.pub]) return h("span", {class: "muted small", text: "—"});
+  var box = h("div", {}, badge(STUDY_PUB[s.pub][0] + (s.pubSure === false ? " ?" : ""), STUDY_PUB[s.pub][1]));
+  if ((s.papers || []).length) box.appendChild(h("div", {class: "small muted", text: s.papers.map(function (p) { return p.cite; }).join("; ")}));
+  return box;
+}
 function studyBadge(map, k) { return map[k] ? badge(map[k][0], map[k][1]) : h("span", {class: "muted small", text: "—"}); }
 function studyIsWork(s) { return s.role === "study" || s.role === "analysis"; }
 function studyNoteRow(s) { return labRows("studynote").filter(function (n) { return n.id === "studynote-" + s.id; })[0]; }
@@ -1328,13 +1340,17 @@ function vStudies() {
     root.appendChild(h("div", {class: "card empty", text: "No catalogue loaded yet. The lab's Mac mini loads it by itself once it has been given the dashboard key (scripts/dashboard-set-key.sh). To do it by hand, import studies.json from the LingLab repository (scc-inventory/)."}));
     return root;
   }
-  UI.stScope = UI.stScope || "work"; UI.stCat = UI.stCat || "all"; UI.stQ = UI.stQ || "";
+  UI.stScope = UI.stScope || "work"; UI.stCat = UI.stCat || "all"; UI.stQ = UI.stQ || ""; UI.stPub = UI.stPub || "any";
   var scoped = UI.stScope === "all" ? all : all.filter(studyIsWork);
   var work = all.filter(studyIsWork), real = all.filter(function (s) { return s.role === "study"; });
   var yearAgo = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
   function count(list, f) { return list.filter(f).length; }
+  var hasPub = all.some(function (s) { return s.pub; });
+  var PUBF = {any: function () { return true; }, yes: function (s) { return s.pub === "yes"; }, related: function (s) { return s.pub === "related"; },
+    no: function (s) { return s.pub === "no"; }, shelf: function (s) { return s.pub === "no" && (s.touched || "") < yearAgo; }};
   root.insertBefore(h("div", {class: "grid g4", style: "margin-bottom:14px"},
     h("div", {class: "card stat", text: String(real.length)}, h("small", {text: "Studies on the cluster"})),
+    hasPub ? h("div", {class: "card stat", text: count(real, PUBF.yes) + " of " + real.length}, h("small", {text: "Published"})) : "",
     h("div", {class: "card stat", text: String(count(work, function (s) { return (s.touched || "") >= yearAgo; }))}, h("small", {text: "Touched in the last year"})),
     h("div", {class: "card stat" + (count(real, function (s) { return s.stimulus === "yes"; }) < real.length / 2 ? " bad" : ""),
       text: count(real, function (s) { return s.stimulus === "yes"; }) + " of " + real.length}, h("small", {text: "Have stimulus code on file"})),
@@ -1343,7 +1359,12 @@ function vStudies() {
     oninput: function (e) { UI.stQ = e.target.value; paint(); }});
   var scope = h("select", {"aria-label": "Which folders", onchange: function (e) { UI.stScope = e.target.value; UI.stCat = "all"; render(); }},
     [["work", "Studies and analyses (" + work.length + ")"], ["all", "Every folder (" + all.length + ")"]].map(function (o) { return h("option", {value: o[0], text: o[1], selected: UI.stScope === o[0]}); }));
-  bar.appendChild(q); bar.appendChild(scope); bar.appendChild(h("span", {class: "grow"})); bar.appendChild(pick);
+  bar.appendChild(q); bar.appendChild(scope);
+  if (hasPub) bar.appendChild(h("select", {"aria-label": "Publication status", onchange: function (e) { UI.stPub = e.target.value; paint(); }},
+    [["any", "Published or not"], ["yes", "Published (" + count(scoped, PUBF.yes) + ")"], ["related", "Linked to a paper (" + count(scoped, PUBF.related) + ")"],
+      ["no", "Not published (" + count(scoped, PUBF.no) + ")"], ["shelf", "Not published, untouched for a year (" + count(scoped, PUBF.shelf) + ")"]]
+      .map(function (o) { return h("option", {value: o[0], text: o[1], selected: UI.stPub === o[0]}); })));
+  bar.appendChild(h("span", {class: "grow"})); bar.appendChild(pick);
   bar.appendChild(h("button", {class: "btn", text: "Update by hand", title: "The catalogue refreshes itself every Monday. This imports a studies.json yourself. Your notes are kept.", onclick: function () { pick.click(); }}));
   var cats = [], seen = {};
   scoped.forEach(function (s) { if (!seen[s.cat]) { seen[s.cat] = 0; cats.push(s.cat); } seen[s.cat]++; });
@@ -1356,7 +1377,9 @@ function vStudies() {
     if (needle) labRows("studynote").forEach(function (n) { notes[n.id] = n.text || ""; });
     var rows = scoped.filter(function (s) {
       if (UI.stCat !== "all" && s.cat !== UI.stCat) return false;
-      return !needle || [s.folder, s.title, s.about, s.contains, s.cat, s.touchedBy, s.owner, notes["studynote-" + s.id] || s.notes].join(" ").toLowerCase().indexOf(needle) >= 0;
+      if (!(PUBF[UI.stPub] || PUBF.any)(s)) return false;
+      return !needle || [s.folder, s.title, s.about, s.contains, s.cat, s.touchedBy, s.owner, notes["studynote-" + s.id] || s.notes,
+        (s.papers || []).map(function (p) { return p.cite + " " + p.title + " " + p.journal; }).join(" ")].join(" ").toLowerCase().indexOf(needle) >= 0;
     }).sort(function (a, b) { return (b.touched || "").localeCompare(a.touched || ""); });
     tb.textContent = "";
     rows.forEach(function (s) {
@@ -1366,15 +1389,19 @@ function vStudies() {
         h("td", {class: "small", text: s.subjects ? String(s.subjects) : "—"}),
         h("td", {class: "small", text: s.touched || "—"}),
         h("td", {class: "small", text: s.touchedBy || "—"}),
+        hasPub ? h("td", {}, studyPubCell(s)) : "",
         h("td", {}, studyBadge(STUDY_STIM, s.stimulus)),
         h("td", {}, studyBadge(STUDY_LEVEL, s.reanalysis))));
     });
     var when = all.reduce(function (m, s) { return (s.scanned || "") > m ? s.scanned : m; }, "");
-    note.textContent = rows.length + " of " + all.length + " folders" + (when ? " · cluster read on " + when : "") + (labRows("studysync").length ? ", refreshed every Monday" : "") + " · newest activity first; click a column to sort, a folder for the details";
+    var sync = labRows("studysync")[0];
+    note.textContent = rows.length + " of " + all.length + " folders" + (when ? " · cluster read on " + when : "") + (sync ? ", refreshed every Monday" : "") +
+      (sync && sync.pubChecked ? " · publication status compared by hand with the lab's publication list on " + sync.pubChecked + "; a ? marks a probable match" : "") +
+      " · newest activity first; click a column to sort, a folder for the details";
   }
   paint();
   root.appendChild(h("div", {class: "tw"}, h("table", {}, h("thead", {}, h("tr", {},
-    ["Folder", "Category", "Subjects", "Last touched", "By", "Stimulus code", "Reanalysis"].map(function (x) { return h("th", {text: x}); }))), tb)));
+    ["Folder", "Category", "Subjects", "Last touched", "By"].concat(hasPub ? ["Published"] : [], ["Stimulus code", "Reanalysis"]).map(function (x) { return h("th", {text: x}); }))), tb)));
   root.appendChild(note);
   return root;
 }
@@ -1389,6 +1416,17 @@ function studyDlg(s) {
     qa("What the project is about", s.about);
     qa("What the folder contains", s.contains);
     qa("Worth knowing", s.caveat);
+    if (STUDY_PUB[s.pub]) {
+      var pb = h("div", {class: "sec"}, h("h3", {text: "Is it published?"}));
+      pb.appendChild(h("p", {}, badge(STUDY_PUB[s.pub][0], STUDY_PUB[s.pub][1]), " ",
+        h("span", {class: "small", text: (s.pubSure === false ? STUDY_PUB_MAYBE[s.pub] : STUDY_PUB_HELP[s.pub]) || ""})));
+      (s.papers || []).forEach(function (p) {
+        pb.appendChild(h("p", {style: "margin:6px 0"}, p.cite + ". ", p.url ? h("a", {href: p.url, target: "_blank", rel: "noopener", text: p.title}) : p.title, ". ", h("i", {text: p.journal}), "."));
+      });
+      if (s.pubWhy) pb.appendChild(h("p", {class: "small muted", text: "Why: " + s.pubWhy}));
+      pb.appendChild(h("p", {class: "small muted", text: "Compared by hand with the papers listed on the lab website. Preprints, theses and papers led by other labs are not on that list."}));
+      el.appendChild(pb);
+    }
     var sub = h("div", {class: "sec"}, h("h3", {text: "Subjects"}));
     if (!s.subjects) sub.appendChild(h("p", {class: "small muted", text: "No subject folders found here."}));
     else {

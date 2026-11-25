@@ -32,7 +32,7 @@ It has two halves, switched at the top of the page: **Lab** and **Director**. Th
 | --- | --- |
 | **Overview** | Overdue chores, what is due soon, IRB and grant dates, the cash box |
 | **Lab** | Members and their roles, funding and projects |
-| **Studies** | Every folder on the lab's SCC project spaces: what it is, subjects, last activity, and whether stimulus code and the rest of what a reanalysis needs are on file. Loaded into the store every Monday by a job on the lab's Mac mini (private LingLab repo, `scc-inventory/`), or by hand from `studies.json`, so no lab data lives in this page |
+| **Studies** | Every folder on the lab's SCC project spaces: what it is, subjects, last activity, whether it has been published (matched by hand against the lab's publication list, with a link to the paper), and whether stimulus code and the rest of what a reanalysis needs are on file. Loaded into the store every Monday by a job on the lab's Mac mini (private LingLab repo, `scc-inventory/`), or by hand from `studies.json`, so no lab data lives in this page |
 | **Grants** | Awards, periods, next report due |
 | **Compliance** | IRB protocols, status, expiry |
 | **Admin** | Lab chores, plus the subject payment cash box |
