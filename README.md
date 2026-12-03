@@ -33,6 +33,7 @@ It has two halves, switched at the top of the page: **Lab** and **Director**. Th
 | **Overview** | Overdue chores, what is due soon, IRB and grant dates, the cash box |
 | **Lab** | Members and their roles, funding and projects |
 | **Studies** | Every folder on the lab's SCC project spaces: what it is, subjects, last activity, whether it has been published (matched by hand against the lab's publication list, with a link to the paper), and whether stimulus code and the rest of what a reanalysis needs are on file. Loaded into the store every Monday by a job on the lab's Mac mini (private LingLab repo, `scc-inventory/`), or by hand from `studies.json`, so no lab data lives in this page |
+| **Analyses** | A menu of the lab's analysis pages, one icon tile each; a tile opens its page in a new tab. Only the menu (title, what the page is, its link) is kept in the store, written by the lab's Mac mini whenever an analysis is made or updated (private LingLab repo, `analyses/`). The pages themselves are private pages kept elsewhere and are shared, one at a time, from the page itself — never through this dashboard or its key |
 | **Grants** | Awards, periods, next report due |
 | **Compliance** | IRB protocols, status, expiry |
 | **Admin** | Lab chores, plus the subject payment cash box |
@@ -70,7 +71,7 @@ The Apps Script keeps one "Store" sheet with the columns Collection, Id, Updated
 
 - Live collections, loaded on every visit: `students`, `tasks`, `notes`, `config`
 - Archive collections, loaded only when an archive view is opened: `history`, `records`, `alumni`, `funding`
-- Lab rows live in `history` under `kind` of `lab`, `recipe` or `cash`, all tagged `branch: "lab"`; the Studies catalogue is `kind: "lab"`, `type: "study"`, replaced wholesale at each refresh, with your notes kept apart as `type: "studynote"`
+- Lab rows live in `history` under `kind` of `lab`, `recipe` or `cash`, all tagged `branch: "lab"`; the Studies catalogue is `kind: "lab"`, `type: "study"`, replaced wholesale at each refresh, with your notes kept apart as `type: "studynote"`; the Analyses menu is `kind: "lab"`, `type: "analysis"`
 
 Backend actions: `load`, `put`, `del`, `bulk`, `report`, `reviews`, `archive`.
 
