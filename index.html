@@ -225,6 +225,7 @@ body[data-tab="overview"]{--accent:#a3231b;--accent2:#c7673b;--accent-soft:#f8e8
 body[data-tab="people"]{--accent:#1f5f52;--accent2:#4d9c7a;--accent-soft:#e2f0ea}
 body[data-tab="reviews"]{--accent:#7a3b86;--accent2:#b06ab0;--accent-soft:#f2e7f4}
 body[data-tab="funding"]{--accent:#8a5a12;--accent2:#c69340;--accent-soft:#faeed8}
+body[data-tab="apr"]{--accent:#0f6674;--accent2:#3c9aa6;--accent-soft:#e0f1f3}
 body[data-tab="program"]{--accent:#1d4f73;--accent2:#5390b3;--accent-soft:#e3eef5}
 body[data-tab="tools"]{--accent:#5a4a8a;--accent2:#8d7ac0;--accent-soft:#ebe7f6}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body[data-tab="people"],body[data-tab="people"]{--accent:#67c6a6;--accent2:#9fd9bf;--accent-soft:#1b3630}}
@@ -233,6 +234,7 @@ body[data-tab="tools"]{--accent:#5a4a8a;--accent2:#8d7ac0;--accent-soft:#ebe7f6}
  body[data-tab="people"]{--accent:#6cc9a4;--accent2:#9ad9c0;--accent-soft:#17332b}
  body[data-tab="reviews"]{--accent:#c694d8;--accent2:#dcb6e6;--accent-soft:#2e2136}
  body[data-tab="funding"]{--accent:#e2b45c;--accent2:#edd09a;--accent-soft:#352a16}
+ body[data-tab="apr"]{--accent:#6cc5cf;--accent2:#a1dce2;--accent-soft:#16303a}
  body[data-tab="program"]{--accent:#78b4da;--accent2:#aad3ea;--accent-soft:#1a2b38}
  body[data-tab="tools"]{--accent:#a596e0;--accent2:#c6bbee;--accent-soft:#272143}}}
 body{transition:--accent .4s}
@@ -529,7 +531,7 @@ function loadAll(first) {
 /* ---------- shell ---------- */
 var BRANCHES = [["lab", "Lab"], ["dir", "Director"]];
 var TABSETS = {
-  dir: [["overview", "Overview"], ["people", "People"], ["reviews", "Annual Report"], ["funding", "Funding"], ["program", "Program"], ["tools", "Tools"]],
+  dir: [["overview", "Overview"], ["people", "People"], ["reviews", "Annual Report"], ["apr", "APR survey"], ["funding", "Funding"], ["program", "Program"], ["tools", "Tools"]],
   lab: [["lhome", "Overview"], ["lpeople", "Lab"], ["lstudies", "Studies"], ["lanalyses", "Analyses"], ["lgrants", "Grants"], ["lirb", "Compliance"], ["ladmin", "Admin"], ["lsheets", "Sheets"], ["lrecipes", "Shortcuts"]]
 };
 function branch() { return UI.branch === "lab" ? "lab" : "dir"; }
@@ -552,7 +554,7 @@ function setBranch(b) {
   if (ids.indexOf(UI.tab) < 0) UI.tab = tabOrder()[0][0];
   render();
 }
-var VIEWS = {overview: vHome, reviews: vReviews, funding: vFunding, people: vPeople, program: vProgram, tools: vTools,
+var VIEWS = {overview: vHome, reviews: vReviews, apr: vApr, funding: vFunding, people: vPeople, program: vProgram, tools: vTools,
   lhome: vLabHome, lpeople: vLabPeople, lstudies: vStudies, lanalyses: vAnalyses, lgrants: vGrants, lirb: vCompliance, ladmin: vAdmin, lrecipes: vRecipes,
   lsheets: function () { return vSheets("lab"); }};
 
@@ -2200,6 +2202,101 @@ function reviewYears() {
   else ["2024-25", "2023-24", "2022-23", "2011-12"].forEach(function (y) { ys[y] = 1; });
   return Object.keys(ys).sort().reverse();
 }
+/* ---------- APR faculty survey (Dec 2026) ----------
+   Read-only window onto the neuroscience program review survey that BBC faculty fill in at
+   linglab.org/bbc_survey/apr.html. That survey has its own Apps Script and private Sheet;
+   the backend's "apr" action reads that Sheet and returns who has submitted plus the five
+   response tables. Nothing here is written to the dashboard's store. */
+var aprState = {loading: false, error: ""};
+var APR_TABS = ["Lab members", "Undergrads", "Outcomes", "Awards", "Activities"];
+function loadApr() {
+  aprState.loading = true; aprState.error = ""; setSync("Loading APR survey…", false);
+  if (UI.tab === "apr") render();
+  return call("apr").then(function (r) {
+    aprState.loading = false; setSync("", false);
+    if (r && r.error === "auth") { signOut("That key no longer works."); return; }
+    if (r && r.ok) S.apr = r;
+    else aprState.error = "Could not load the survey responses" + (r && r.error ? " (" + r.error + ")" : "") + ".";
+    if (UI.tab === "apr") render();
+  }).catch(function () {
+    aprState.loading = false; aprState.error = "Could not reach the server."; setSync("", false);
+    if (UI.tab === "apr") render();
+  });
+}
+function aprStatus(p) { return p.submitted ? "submitted" : p.draft ? "drafting" : "none"; }
+function aprWhen(s) {
+  if (!s) return "—";
+  var d = new Date(s);
+  return isNaN(d) ? s : d.toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+}
+function vApr() {
+  var root = h("div", {}), A = S.apr;
+  if (!A && !aprState.loading && !aprState.error) loadApr();
+  var waiting = A ? A.people.filter(function (p) { return !p.submitted; }) : [];
+  root.appendChild(h("div", {class: "toolbar"},
+    h("button", {class: "btn", text: aprState.loading ? "Loading…" : "Refresh", onclick: loadApr}),
+    A ? h("span", {class: "small muted", text: "As of " + aprWhen(A.at)}) : null,
+    h("span", {class: "grow"}),
+    A && waiting.length ? h("button", {class: "btn", text: "Copy emails of the " + waiting.length + " not yet submitted",
+      onclick: function () { copy(waiting.map(function (p) { return p.email; }).join(", "), "Copied " + waiting.length + " emails"); }}) : null,
+    A ? h("a", {class: "btn", href: A.sheetUrl, target: "_blank", rel: "noopener", style: "text-decoration:none", text: "Open the responses Sheet"}) : null));
+  if (aprState.error) { root.appendChild(h("div", {class: "card empty", text: aprState.error})); return root; }
+  if (!A) { root.appendChild(h("div", {class: "card empty", text: "Loading survey responses…"})); return root; }
+
+  var n = {submitted: 0, drafting: 0, none: 0};
+  A.people.forEach(function (p) { n[aprStatus(p)]++; });
+  var left = daysFrom(A.due);
+  root.appendChild(h("div", {class: "grid g4", style: "margin-bottom:12px"},
+    h("div", {class: "card stat", text: n.submitted + " of " + A.people.length}, h("small", {text: "Faculty submitted"})),
+    h("div", {class: "card stat", text: String(n.drafting)}, h("small", {text: "Started, not yet submitted"})),
+    h("div", {class: "card stat", text: String(n.none)}, h("small", {text: "Not started"})),
+    h("div", {class: "card stat", text: left == null ? "—" : left > 0 ? String(left) : left === 0 ? "Today" : "Past"},
+      h("small", {text: left > 0 ? (left === 1 ? "Day" : "Days") + " until it's due (" + fmtDate(A.due) + ")" : "Due " + fmtDate(A.due)}))));
+
+  UI.aprv = UI.aprv || "status";
+  function rowsOf(name) { var t = A.tabs[name] || []; return t.slice(1).filter(function (r) { return r.some(isFilled); }); }
+  root.appendChild(subtabs("Survey view", [["status", "Who has responded"], "|"].concat(APR_TABS.map(function (t) {
+    return [t, t + " (" + rowsOf(t).length + ")"];
+  })), UI.aprv, function (v) { UI.aprv = v; UI.hv = "apr" + v; render(); }));
+
+  if (UI.aprv === "status") {
+    var order = {drafting: 0, none: 1, submitted: 2}, tb = h("tbody", {});
+    A.people.slice().sort(function (a, b) { return order[aprStatus(a)] - order[aprStatus(b)] || a.name.localeCompare(b.name); }).forEach(function (p) {
+      var s = aprStatus(p);
+      tb.appendChild(h("tr", {}, h("td", {text: p.name}),
+        h("td", {}, h("span", {class: "badge " + (s === "submitted" ? "b-ok" : s === "drafting" ? "b-warn" : "b-idle"), text: s === "submitted" ? "Submitted" : s === "drafting" ? "Drafting" : "Not started"})),
+        h("td", {text: aprWhen(p.submitted)}), h("td", {text: aprWhen(p.draft)}), h("td", {class: "small muted", text: p.email})));
+    });
+    root.appendChild(h("div", {class: "tw"}, h("table", {}, h("thead", {}, h("tr", {}, ["Faculty", "Status", "Submitted", "Last edit", "Email"].map(function (x) { return h("th", {text: x}); }))), tb)));
+    root.appendChild(h("p", {class: "small muted", style: "margin-top:10px", text: "\"Drafting\" means they have typed something (it autosaves) but not pressed Submit. A resubmission replaces that person's earlier rows in the other views."}));
+    return root;
+  }
+
+  var head = (A.tabs[UI.aprv] || [])[0] || [], rows = rowsOf(UI.aprv);
+  if (!rows.length) { root.appendChild(h("div", {class: "card empty", text: "Nothing here yet. Rows appear when faculty press Submit."})); return root; }
+  UI.aprFac = UI.aprFac || "";
+  var facs = Array.from(new Set(rows.map(function (r) { return r[0]; }))).sort();
+  if (facs.indexOf(UI.aprFac) < 0) UI.aprFac = "";
+  var sel = h("select", {"aria-label": "Show one faculty member", onchange: function (e) { UI.aprFac = e.target.value; render(); }},
+    h("option", {value: "", text: "All faculty (" + facs.length + ")"}),
+    facs.map(function (f) { return h("option", {value: f, text: f}); }));
+  sel.value = UI.aprFac;
+  var shown = rows.filter(function (r) { return !UI.aprFac || r[0] === UI.aprFac; });
+  var stCol = head.indexOf("Status");
+  var edited = stCol < 0 ? 0 : shown.filter(function (r) { return r[stCol] !== "confirmed"; }).length;
+  root.appendChild(h("div", {class: "toolbar"}, sel,
+    h("span", {class: "small muted", text: shown.length + " row" + (shown.length === 1 ? "" : "s") + (stCol < 0 ? "" : " · " + edited + " edited or new, the rest confirmed as pre-filled")})));
+  var tb2 = h("tbody", {});
+  shown.forEach(function (r) {
+    tb2.appendChild(h("tr", {}, r.map(function (c, i) {
+      if (i === stCol) return h("td", {}, h("span", {class: "badge " + (c === "confirmed" ? "b-ok" : "b-warn"), text: c || "—"}));
+      return h("td", {text: c === "" ? "—" : c});
+    })));
+  });
+  root.appendChild(h("div", {class: "tw"}, h("table", {}, h("thead", {}, h("tr", {}, head.map(function (x) { return h("th", {text: x}); }))), tb2)));
+  return root;
+}
+
 function vReviews() {
   var root = h("div", {});
   UI.ay = UI.ay || "2025-26";

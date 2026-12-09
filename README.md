@@ -21,6 +21,7 @@ It has two halves, switched at the top of the page: **Lab** and **Director**. Th
 | **Students** | Current roster, milestone progress, per-student detail |
 | **Notes** | Dated bookkeeping notes, taggable and linkable to a student |
 | **Annual Report** | One subtab per cycle. The current year has submission status and results; past years hold the program report and the student progress reports |
+| **APR survey** | Read-only view of the Dec 2026 neuroscience program review survey (linglab.org/bbc_survey/apr.html): who has submitted, is drafting or hasn't started, with a copy-emails button for reminders, and the five response tables (lab members, undergrads, outcomes, awards, activities), filterable by faculty member. The survey keeps its own private Sheet; the backend's `apr` action reads it, and nothing is stored in this dashboard |
 | **Funding** | One subtab per year, newest first, plus an all-years comparison |
 | **People** | Everyone the program has a record of, current and former, with their reports, funding and milestones in one place |
 | **Program** | Learning outcomes by cycle, earlier cohorts, and program documents |
@@ -73,7 +74,7 @@ The Apps Script keeps one "Store" sheet with the columns Collection, Id, Updated
 - Archive collections, loaded only when an archive view is opened: `history`, `records`, `alumni`, `funding`
 - Lab rows live in `history` under `kind` of `lab`, `recipe` or `cash`, all tagged `branch: "lab"`; the Studies catalogue is `kind: "lab"`, `type: "study"`, replaced wholesale at each refresh, with your notes kept apart as `type: "studynote"`; the Analyses menu is `kind: "lab"`, `type: "analysis"`
 
-Backend actions: `load`, `put`, `del`, `bulk`, `report`, `reviews`, `archive`.
+Backend actions: `load`, `put`, `del`, `bulk`, `report`, `reviews`, `archive`, `apr` (read-only, the APR survey's Sheet).
 
 ## Accessibility
 
