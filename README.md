@@ -10,36 +10,37 @@ It has two halves, switched at the top of the page: **Lab** and **Director**. Th
 - Data lives in a private Google Sheet, "BBC Director Dashboard (data)", written by a Google Apps Script web app (`ENDPOINT` in `index.html`). That script holds the key and the roster, so it is deliberately **not** in this repo.
 - Live annual-report status and the submitted reviews are read from the BBC Progress Reports sheet by the same script.
 
-## Tabs
+## Menu
+
+Two levels on each half: a section, then its pages. The model is `TABSETS` in `index.html`; a new page is one entry there plus one in `VIEWS`. Opening a section returns to the page last used in it, and sections can be dragged into another order.
 
 ### Director
 
-| Tab | What it holds |
+| Section | Pages |
 | --- | --- |
-| **Overview** | Overdue and upcoming tasks, flagged students, recent notes, report-cycle counts |
-| **Tasks** | The to-do list, by category and due date |
-| **Students** | Current roster, milestone progress, per-student detail |
-| **Notes** | Dated bookkeeping notes, taggable and linkable to a student |
-| **Annual Report** | One subtab per cycle. The current year has submission status and results; past years hold the program report and the student progress reports |
-| **APR survey** | Read-only view of the Dec 2026 neuroscience program review survey (linglab.org/bbc_survey/apr.html): who has submitted, is drafting or hasn't started, with a copy-emails button for reminders, and the five response tables (lab members, undergrads, outcomes, awards, activities), filterable by faculty member. The survey keeps its own private Sheet; the backend's `apr` action reads it, and nothing is stored in this dashboard |
-| **Funding** | One subtab per year, newest first, plus an all-years comparison |
-| **People** | Everyone the program has a record of, current and former, with their reports, funding and milestones in one place |
-| **Program** | Learning outcomes by cycle, earlier cohorts, and program documents |
-| **Tools** | Searchable student handbook, program reference, links, source data, handoff, settings |
+| **Today** | Today (open tasks from both halves, then the yearly rhythm), All tasks, Notes |
+| **People** | Current students, Faculty, Committees, Committee load, Everyone, Dissertations |
+| **Program** | At a glance, Annual report, APR survey, Learning outcomes, Offer authorization |
+| **Funding** | One page per year, newest first, plus an all-years comparison |
+| **Reference** | Student handbook, Program reference, Links, Sheets, Source data, Handoff, Settings |
+
+- **Annual report.** One subtab per cycle. The current year has submission status and results; past years hold the program report and the student progress reports.
+- **APR survey.** Read-only view of the Dec 2026 neuroscience program review survey (linglab.org/bbc_survey/apr.html): who has submitted, is drafting or hasn't started, with a copy-emails button for reminders, and the five response tables (lab members, undergrads, outcomes, awards, activities), filterable by faculty member. The survey keeps its own private Sheet; the backend's `apr` action reads it, and nothing is stored in this dashboard.
 
 ### Lab
 
-| Tab | What it holds |
+| Section | Pages |
 | --- | --- |
-| **Overview** | Overdue chores, what is due soon, IRB and grant dates, the cash box |
-| **Lab** | Members and their roles, funding and projects |
-| **Studies** | Every folder on the lab's SCC project spaces: what it is, subjects, last activity, whether it has been published (matched by hand against the lab's publication list, with a link to the paper), and whether stimulus code and the rest of what a reanalysis needs are on file. Loaded into the store every Monday by a job on the lab's Mac mini (private LingLab repo, `scc-inventory/`), or by hand from `studies.json`, so no lab data lives in this page |
-| **Analyses** | A menu of the lab's analysis pages, one icon tile each; a tile opens its page in a new tab. Only the menu (title, what the page is, its link) is kept in the store, written by the lab's Mac mini whenever an analysis is made or updated (private LingLab repo, `analyses/`). The pages themselves are private pages kept elsewhere and are shared, one at a time, from the page itself — never through this dashboard or its key |
-| **Grants** | Awards, periods, next report due |
-| **Compliance** | IRB protocols, status, expiry |
-| **Admin** | Lab chores, plus the subject payment cash box |
-| **Concur** | Open expense report as steps: questions to answer, charges with what is missing, a prompt for Claude, past reports. Details live only in the private Sheet |
-| **Shortcuts** | Editable recipes for the recurring nonsense, each with steps, links and a prompt to hand to Claude |
+| **Today** | Today, All chores |
+| **Research** | Studies, Analyses |
+| **People** | Members and their roles, funding and projects |
+| **Money** | Grants, Concur, Petty cash |
+| **Admin** | Compliance (IRB protocols), Sheets, Shortcuts |
+
+- **Studies.** Every folder on the lab's SCC project spaces: what it is, subjects, last activity, whether it has been published (matched by hand against the lab's publication list, with a link to the paper), and whether stimulus code and the rest of what a reanalysis needs are on file. Loaded into the store every Monday by a job on the lab's Mac mini (private LingLab repo, `scc-inventory/`), or by hand from `studies.json`, so no lab data lives in this page.
+- **Analyses.** A menu of the lab's analysis pages, one icon tile each; a tile opens its page in a new tab. Only the menu (title, what the page is, its link) is kept in the store, written by the lab's Mac mini whenever an analysis is made or updated (private LingLab repo, `analyses/`). The pages themselves are private pages kept elsewhere and are shared, one at a time, from the page itself — never through this dashboard or its key.
+- **Concur.** Open expense report as steps: questions to answer, charges with what is missing, a prompt for Claude, past reports. Details live only in the private Sheet.
+- **Shortcuts.** Editable recipes for the recurring nonsense, each with steps, links and a prompt to hand to Claude.
 
 ## Hiding rows and columns
 
@@ -61,9 +62,9 @@ but not a rename of that first field — rename a student and their row reappear
 The point is that the director half can be handed to the next program director without dragging the lab half along, and vice versa.
 
 - **Every stored row carries a `branch` tag** — `"dir"` or `"lab"`. Nothing is shared between them; a check of the two exports finds zero overlapping ids.
-- **Tools → Handoff** exports either half as a single JSON file, with per-collection counts shown before you download.
+- **Reference → Handoff** exports either half as a single JSON file, with per-collection counts shown before you download.
 - **The lab code is one block** in `index.html`, between the banners `LAB BRANCH — SELF-CONTAINED` and `END LAB BRANCH`. Delete that block, drop the `lab` entry from `TABSETS` and the lab keys from `VIEWS`, and the director half runs untouched.
-- **Each half keeps its own tab order** under its own localStorage key, so neither inherits the other's layout.
+- **Each half keeps its own section order** under its own localStorage key, so neither inherits the other's layout.
 
 To hand the director side over: download the director half, fork the repo, have the new director stand up their own Apps Script with their own key and sheet, import the JSON collection by collection, and delete the lab block. Your copy keeps working and they never see your lab data.
 
