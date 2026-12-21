@@ -155,6 +155,8 @@ tr.click{cursor:pointer}
 /* A page's own row, when the section already has a row above it: quieter, so the levels read apart. */
 body[data-pages="many"] #main>div .subtabs button:not([aria-selected="true"]){background:transparent;border-color:transparent;box-shadow:none}
 body[data-pages="many"] #main>div .subtabs button{padding:3px 11px;font-size:13px}
+a.btn{text-decoration:none}
+a.btn.primary,a.btn.primary:hover{color:#fff;background:linear-gradient(160deg,var(--accent) 0%,color-mix(in srgb,var(--accent) 78%,var(--accent2)) 100%);border-color:transparent}
 .subtabs .sep{width:1px;background:var(--line);margin:2px}
 .skip{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:9px;padding:9px 13px;z-index:50}
 .skip:focus{left:10px;top:10px}
@@ -1702,12 +1704,39 @@ function todayRow(t) {
       copyBtn(claudePrompt(t), "Give to Claude"),
       h("button", {class: "x", "aria-label": "Edit " + t.title, text: "\u270e", onclick: function () { taskDlg(t); }})));
 }
+/* The nightly check leaves one row of kind "desk": {checked: ISO time, pick: task id, why}.
+   The button opens Claude with the request typed in; Claude starts the same check. */
+var CHECK_PROMPT = "Run my scheduled task \"Nightly BU desk check\" now, and tell me in a line or two what changed. If you can't start it, do the same check yourself: read my BU email since the last check, update the Today list and the Concur page in my BU Dashboard, and pick a task of the day. Never send or submit anything without asking me.";
+function deskRow() { return ((S.archive && S.archive.history) || []).filter(function (x) { return x.kind === "desk"; })[0] || {}; }
+function todayTop(open) {
+  var desk = deskRow(), skip = UI.skip || [];
+  var list = open.filter(function (t) { return skip.indexOf(t.id) < 0; });
+  var picked = list.filter(function (t) { return t.id === desk.pick; })[0], t = picked || list[0];
+  var when = desk.checked ? new Date(desk.checked) : null;
+  var note = h("span", {class: "small muted", text: when && !isNaN(when) ? "Email last checked " + when.toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "First nightly email check still to come"});
+  var card = h("div", {class: "card", style: "border-left:3px solid var(--accent)"},
+    h("div", {class: "row sp", style: "flex-wrap:wrap;gap:8px"}, h("h3", {text: "Task of the day", style: "margin:0"}),
+      h("div", {class: "row", style: "flex-wrap:wrap;gap:8px 12px"}, note,
+        h("a", {class: "btn primary", href: "https://claude.ai/new?q=" + encodeURIComponent(CHECK_PROMPT), target: "_blank", rel: "noopener", text: "Check my email now",
+          onclick: function () { UI.asked = true; note.textContent = "Press send in Claude. This page refreshes when you come back to it."; }}))));
+  if (!t) { card.appendChild(h("p", {class: "small", style: "margin:12px 0 0", text: open.length ? "That is everything for today." : "Nothing on the list."})); return card; }
+  if (picked && desk.why) card.appendChild(h("p", {class: "small", style: "margin:12px 0 8px;color:var(--ink2)", text: desk.why}));
+  else card.appendChild(h("p", {class: "small", style: "margin:12px 0 8px;color:var(--ink2)", text: t.due ? "Next one due." : "Next on the list."}));
+  card.appendChild(todayRow(t));
+  if (list.length > 1) card.appendChild(h("button", {class: "link small", text: "Not today, show another", onclick: function () { UI.skip = skip.concat(t.id); render(); }}));
+  return card;
+}
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState !== "visible" || !UI.asked || !KEY) return;
+  loadAll(); loadArchive();
+});
 function vToday() {
   var root = h("div", {class: "grid"});
   var open = S.tasks.filter(function (t) { return t.status !== "done"; }).sort(function (a, b) { return (a.due || "9999").localeCompare(b.due || "9999"); });
+  root.appendChild(todayTop(open));
   var groups = [["Now", function (d) { return d != null && d <= 7; }], ["Next 6 weeks", function (d) { return d != null && d > 7 && d <= 42; }], ["Later, or no date", function (d) { return d == null || d > 42; }]];
   var card = h("div", {class: "card"});
-  if (!open.length) card.appendChild(h("div", {class: "empty", text: "Nothing on the list. Ask Claude to check your email for new deadlines."}));
+  if (!open.length) card.appendChild(h("div", {class: "empty", text: "Nothing on the list."}));
   groups.forEach(function (g) {
     var rows = open.filter(function (t) { return g[1](daysFrom(t.due)); });
     if (!rows.length) return;
@@ -1721,8 +1750,7 @@ function vToday() {
     S.tasks.push(t); save("tasks", t); render();
   }
   title.addEventListener("keydown", function (e) { if (e.key === "Enter") addIt(); });
-  card.appendChild(h("div", {class: "row", style: "flex-wrap:wrap;gap:8px;margin-top:16px"}, title, due, h("button", {class: "btn primary", text: "Add to " + (branch() === "lab" ? "Lab" : "Director"), onclick: addIt}),
-    copyBtn("Check my BU email for new deadlines, reviews, letters, approvals and invoices since you last looked. Update the Today list in my BU Dashboard. Do what you can yourself, and check with me before you send or submit anything.", "Copy: refresh this list")));
+  card.appendChild(h("div", {class: "row", style: "flex-wrap:wrap;gap:8px;margin-top:16px"}, title, due, h("button", {class: "btn primary", text: "Add to " + (branch() === "lab" ? "Lab" : "Director"), onclick: addIt})));
   root.appendChild(card);
 
   if (S.archive) {

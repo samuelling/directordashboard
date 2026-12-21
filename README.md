@@ -31,7 +31,7 @@ Two levels on each half: a section, then its pages. The model is `TABSETS` in `i
 
 | Section | Pages |
 | --- | --- |
-| **Today** | Today, All chores |
+| **Today** | Today (task of the day, open tasks, yearly rhythm), All chores |
 | **Research** | Studies, Analyses |
 | **People** | Members and their roles, funding and projects |
 | **Money** | Grants, Concur, Petty cash |
@@ -41,6 +41,10 @@ Two levels on each half: a section, then its pages. The model is `TABSETS` in `i
 - **Analyses.** A menu of the lab's analysis pages, one icon tile each; a tile opens its page in a new tab. Only the menu (title, what the page is, its link) is kept in the store, written by the lab's Mac mini whenever an analysis is made or updated (private LingLab repo, `analyses/`). The pages themselves are private pages kept elsewhere and are shared, one at a time, from the page itself — never through this dashboard or its key.
 - **Concur.** Open expense report as steps: questions to answer, charges with what is missing, a prompt for Claude, past reports. Details live only in the private Sheet.
 - **Shortcuts.** Editable recipes for the recurring nonsense, each with steps, links and a prompt to hand to Claude.
+
+## Nightly check and "Check my email now"
+
+A Claude scheduled task reads email every night, updates the tasks, and saves one row of kind `desk` in the `history` collection: `{id:"desk-check", kind:"desk", checked, pick, why, since}`. The Today page shows `pick` as the task of the day and `checked` as the last check time; with no pick it shows the next task due. The button opens Claude with the request already typed (`claude.ai/new?q=`), so nothing secret sits in this page.
 
 ## Hiding rows and columns
 
