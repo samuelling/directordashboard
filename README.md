@@ -38,6 +38,7 @@ It has two halves, switched at the top of the page: **Lab** and **Director**. Th
 | **Grants** | Awards, periods, next report due |
 | **Compliance** | IRB protocols, status, expiry |
 | **Admin** | Lab chores, plus the subject payment cash box |
+| **Concur** | Open expense report as steps: questions to answer, charges with what is missing, a prompt for Claude, past reports. Details live only in the private Sheet |
 | **Shortcuts** | Editable recipes for the recurring nonsense, each with steps, links and a prompt to hand to Claude |
 
 ## Hiding rows and columns

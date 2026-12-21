@@ -54,6 +54,7 @@ body[data-branch="lab"][data-tab="lanalyses"]{--accent:#3d4f9f;--accent2:#7d8fd6
 body[data-branch="lab"][data-tab="lgrants"]{--accent:#8a5a12;--accent2:#c69340;--accent-soft:#faeed8}
 body[data-branch="lab"][data-tab="lirb"]{--accent:#7a3b86;--accent2:#b06ab0;--accent-soft:#f2e7f4}
 body[data-branch="lab"][data-tab="lsheets"]{--accent:#1d5f73;--accent2:#49a3a8;--accent-soft:#e0f0f2}
+body[data-branch="lab"][data-tab="lconcur"]{--accent:#8f3b2e;--accent2:#cf7b5f;--accent-soft:#f7e6e0}
 body[data-branch="lab"][data-tab="lrecipes"]{--accent:#1f5f52;--accent2:#4d9c7a;--accent-soft:#e2f0ea}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
  body[data-branch="lab"]{--accent:#6cc3d8;--accent2:#9ad9df;--accent-soft:#17303a}}}
@@ -532,7 +533,7 @@ function loadAll(first) {
 var BRANCHES = [["lab", "Lab"], ["dir", "Director"]];
 var TABSETS = {
   dir: [["overview", "Overview"], ["people", "People"], ["reviews", "Annual Report"], ["apr", "APR survey"], ["funding", "Funding"], ["program", "Program"], ["tools", "Tools"]],
-  lab: [["lhome", "Overview"], ["lpeople", "Lab"], ["lstudies", "Studies"], ["lanalyses", "Analyses"], ["lgrants", "Grants"], ["lirb", "Compliance"], ["ladmin", "Admin"], ["lsheets", "Sheets"], ["lrecipes", "Shortcuts"]]
+  lab: [["lhome", "Overview"], ["lpeople", "Lab"], ["lstudies", "Studies"], ["lanalyses", "Analyses"], ["lgrants", "Grants"], ["lirb", "Compliance"], ["ladmin", "Admin"], ["lconcur", "Concur"], ["lsheets", "Sheets"], ["lrecipes", "Shortcuts"]]
 };
 function branch() { return UI.branch === "lab" ? "lab" : "dir"; }
 function TABSET() { return TABSETS[branch()]; }
@@ -555,7 +556,7 @@ function setBranch(b) {
   render();
 }
 var VIEWS = {overview: vHome, reviews: vReviews, apr: vApr, funding: vFunding, people: vPeople, program: vProgram, tools: vTools,
-  lhome: vLabHome, lpeople: vLabPeople, lstudies: vStudies, lanalyses: vAnalyses, lgrants: vGrants, lirb: vCompliance, ladmin: vAdmin, lrecipes: vRecipes,
+  lhome: vLabHome, lpeople: vLabPeople, lstudies: vStudies, lanalyses: vAnalyses, lgrants: vGrants, lirb: vCompliance, ladmin: vAdmin, lconcur: vConcur, lrecipes: vRecipes,
   lsheets: function () { return vSheets("lab"); }};
 
 /* Roving-tabindex keyboard navigation shared by the main tabs and every subtab row. */
@@ -1576,6 +1577,73 @@ function vAnalyses() {
     note.textContent = rows.length + " of " + all.length + " pages" + (sync && sync.pushed ? " · list last updated " + fmtDate(String(sync.pushed).slice(0, 10)) : "");
   }
   draw();
+  return root;
+}
+
+/* ---------- Concur: expense reports, step by step ----------
+   Each report is one lab record of type "concur": {name, number, status, total,
+   checked, url, calls:[{q, why, options, answer}], lines:[{date, event, amount,
+   note, url, charge, fields, receipt, attendees, na}]}. Claude fills these in
+   after reading Concur; this file never holds any expense details. */
+var CONCUR_PARTS = [["charge", "In report"], ["fields", "Form filled"], ["receipt", "Receipt"], ["attendees", "Attendees"]];
+var CONCUR_PROMPT = "Do my Concur. Read my answers in the Concur tab of the BU Dashboard, check my email and receipt photos for anything new, fill in the open report, and update the tab. Show me the finished report before you submit it.";
+function concurMoney(n) { n = Number(n) || 0; return (n < 0 ? "\u2212$" : "$") + Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+function concurParts(l) { return CONCUR_PARTS.filter(function (p) { return (l.na || []).indexOf(p[0]) < 0; }); }
+function concurUrl(u) { return /^https:\/\//.test(u || "") ? u : ""; }
+function vConcur() {
+  var root = h("div", {});
+  if (!archiveGuard(root)) return root;
+  var all = labRows("concur").sort(function (a, b) { return (a.ord || 0) - (b.ord || 0); });
+  var open = all.filter(function (r) { return !r.closed; }), past = all.filter(function (r) { return r.closed; });
+  if (!open.length) root.appendChild(h("div", {class: "card empty", text: "No open expense report. Enjoy the silence."}));
+  open.forEach(function (r) {
+    var lines = r.lines || [], calls = r.calls || [], done = 0, tot = 0;
+    lines.forEach(function (l) { concurParts(l).forEach(function (p) { tot++; if (l[p[0]]) done++; }); });
+    var left = calls.filter(function (c) { return !c.answer; }).length;
+    root.appendChild(h("div", {class: "grid g4", style: "margin-bottom:14px"},
+      h("div", {class: "card stat", text: concurMoney(r.total)}, h("small", {text: r.name + ", report " + r.number + ", " + r.status})),
+      h("div", {class: "card stat", text: done + " / " + tot}, h("small", {text: "pieces filled in"})),
+      h("div", {class: "card stat" + (left ? " bad" : ""), text: String(left)}, h("small", {text: left === 1 ? "question for you" : "questions for you"}))));
+
+    var c1 = h("div", {class: "card", style: "margin-bottom:14px"}, h("h3", {text: "Step 1. Answer these"}));
+    if (!calls.length) c1.appendChild(h("p", {class: "small", text: "Nothing needs you right now."}));
+    calls.forEach(function (c) {
+      var btns = h("div", {class: "row", style: "flex-wrap:wrap;gap:8px;margin-top:8px"});
+      (c.options || []).forEach(function (o) {
+        btns.appendChild(h("button", {class: "btn" + (c.answer === o ? " primary" : ""), "aria-pressed": String(c.answer === o), text: o,
+          onclick: function () { c.answer = c.answer === o ? "" : o; saveLab(r); render(); }}));
+      });
+      c1.appendChild(h("div", {style: "border-top:1px solid var(--line);padding:12px 0"}, h("b", {text: c.q}), h("p", {class: "small", style: "margin:4px 0 0;color:var(--ink2)", text: c.why || ""}), btns));
+    });
+    root.appendChild(c1);
+
+    var c2 = h("div", {class: "card", style: "margin-bottom:14px"}, h("h3", {text: "Step 2. Check the charges"}));
+    lines.forEach(function (l) {
+      var marks = h("div", {class: "row", style: "flex-wrap:wrap;gap:6px;margin-top:6px"});
+      concurParts(l).forEach(function (p) { marks.appendChild(badge((l[p[0]] ? "\u2713 " : "Needs: ") + p[1], l[p[0]] ? "ok" : "warn")); });
+      c2.appendChild(h("div", {style: "border-top:1px solid var(--line);padding:12px 0"},
+        h("div", {class: "row sp"}, h("b", {text: fmtDate(l.date) + ", " + l.event}), h("b", {text: concurMoney(l.amount)})),
+        h("p", {class: "small", style: "margin:4px 0 0;color:var(--ink2)"}, l.note || "", concurUrl(l.url) ? " " : "", concurUrl(l.url) ? h("a", {href: l.url, target: "_blank", rel: "noopener", text: "See receipt"}) : ""),
+        marks));
+    });
+    root.appendChild(c2);
+
+    root.appendChild(h("div", {class: "card", style: "margin-bottom:14px"}, h("h3", {text: "Step 3. Hand it to Claude"}),
+      h("p", {class: "small", text: "Paste this to Claude once you have answered. It fills in the rest and shows you the report. Nothing is submitted until you say yes."}),
+      h("div", {class: "row", style: "flex-wrap:wrap;gap:8px"},
+        h("button", {class: "btn primary", text: "Copy the prompt", onclick: function (e) { var b = e.target; navigator.clipboard.writeText(CONCUR_PROMPT).then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Could not copy. Just say: do my Concur"; }); }}),
+        concurUrl(r.url) ? h("a", {class: "btn", href: r.url, target: "_blank", rel: "noopener", text: "Open in Concur"}) : ""),
+      h("p", {class: "small muted", style: "margin-top:10px", text: "Last checked in Concur " + fmtDate(r.checked) + "."})));
+  });
+  if (past.length) {
+    var c3 = h("div", {class: "card"}, h("h3", {text: "Past reports"}));
+    past.forEach(function (r) {
+      c3.appendChild(h("div", {style: "border-top:1px solid var(--line);padding:10px 0"},
+        h("div", {class: "row sp"}, h("b", {text: r.name}), h("b", {text: concurMoney(r.total)})),
+        h("p", {class: "small", style: "margin:4px 0 0;color:var(--ink2)", text: r.number + ", " + r.status + ". " + (r.note || "")})));
+    });
+    root.appendChild(c3);
+  }
   return root;
 }
 
@@ -2725,7 +2793,7 @@ function loadArchive() {
     hist.loading = false;
     if (r && r.ok) { S.archive = r.archive; prefsCache = {dir: null, lab: null}; } else hist.error = r && r.error === "unknown action" ? "The backend script needs the latest update." : "Could not load the archive.";
     setSync("", false); render();
-  }).catch(function () { hist.loading = false; hist.error = "Could not reach the server."; setSync("", false); if (["people", "program", "funding", "reviews", "tools", "lhome", "lpeople", "lstudies", "lanalyses", "lgrants", "lirb", "ladmin", "lrecipes", "lsheets"].indexOf(UI.tab) >= 0) render(); });
+  }).catch(function () { hist.loading = false; hist.error = "Could not reach the server."; setSync("", false); if (["people", "program", "funding", "reviews", "tools", "lhome", "lpeople", "lstudies", "lanalyses", "lgrants", "lirb", "ladmin", "lconcur", "lrecipes", "lsheets"].indexOf(UI.tab) >= 0) render(); });
 }
 function hSlug(x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 function pctOf(o) { return o ? o.target + "% / " + o.acceptable + "% / " + o.needs + "%" : "—"; }
