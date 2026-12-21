@@ -92,3 +92,7 @@ The archive was built from the director's own files, with university IDs, emails
 - Program documents: 2014 strategic plan, April 2014 meeting agenda
 
 Alumni career outcomes gathered by web search carry a confidence flag; anything marked *unconfirmed* or *unverified* should be checked before it is used in a report.
+
+## Today
+
+Both halves open on Today: open tasks from Lab and Director together, each with a prompt to give to Claude, and the yearly rhythm (rows of kind `rhythm` in the private Sheet).

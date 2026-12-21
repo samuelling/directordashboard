@@ -532,8 +532,8 @@ function loadAll(first) {
 /* ---------- shell ---------- */
 var BRANCHES = [["lab", "Lab"], ["dir", "Director"]];
 var TABSETS = {
-  dir: [["overview", "Overview"], ["people", "People"], ["reviews", "Annual Report"], ["apr", "APR survey"], ["funding", "Funding"], ["program", "Program"], ["tools", "Tools"]],
-  lab: [["lhome", "Overview"], ["lpeople", "Lab"], ["lstudies", "Studies"], ["lanalyses", "Analyses"], ["lgrants", "Grants"], ["lirb", "Compliance"], ["ladmin", "Admin"], ["lconcur", "Concur"], ["lsheets", "Sheets"], ["lrecipes", "Shortcuts"]]
+  dir: [["overview", "Today"], ["people", "People"], ["reviews", "Annual Report"], ["apr", "APR survey"], ["funding", "Funding"], ["program", "Program"], ["tools", "Tools"]],
+  lab: [["lhome", "Today"], ["lconcur", "Concur"], ["lstudies", "Studies"], ["lanalyses", "Analyses"], ["lpeople", "People"], ["lgrants", "Grants"], ["lirb", "Compliance"], ["lsheets", "Sheets"], ["lrecipes", "Shortcuts"], ["ladmin", "Admin"]]
 };
 function branch() { return UI.branch === "lab" ? "lab" : "dir"; }
 function TABSET() { return TABSETS[branch()]; }
@@ -942,20 +942,15 @@ function dueBadge(dateStr, label) {
 function vLabHome() {
   var root = h("div", {});
   if (!archiveGuard(root)) return root;
-  var open = labTasks().filter(function (t) { return t.status !== "done"; });
-  var overdue = open.filter(function (t) { var d = daysFrom(t.due); return d != null && d < 0; });
-  var soon = open.filter(function (t) { var d = daysFrom(t.due); return d != null && d >= 0 && d <= 21; });
-  var irb = labRows("irb"), grants = labRows("grant"), people = labRows("member");
+  root.appendChild(vToday());
+  root.appendChild(h("h3", {text: "Lab at a glance", style: "margin:22px 0 10px"}));
+  var irb = labRows("irb"), grants = labRows("grant");
   function soonest(rows, field) {
     var list = rows.map(function (r) { return daysFrom(r[field]); }).filter(function (x) { return x != null; }).sort(function (a, b) { return a - b; });
     return list.length ? list[0] : null;
   }
   var nextIrb = soonest(irb, "expires"), nextRep = soonest(grants, "nextReport");
   root.appendChild(h("div", {class: "grid g4", style: "margin-bottom:14px"},
-    h("div", {class: "card stat" + (overdue.length ? " bad" : ""), text: String(overdue.length)}, h("small", {text: "Overdue chores"})),
-    h("div", {class: "card stat", text: String(soon.length)}, h("small", {text: "Due in 3 weeks"})),
-    h("div", {class: "card stat", text: String(people.length)}, h("small", {text: "Lab members"})),
-    h("div", {class: "card stat", text: String(grants.length)}, h("small", {text: "Active awards"})),
     h("div", {class: "card stat" + (nextIrb != null && nextIrb < 60 ? " bad" : ""), text: nextIrb == null ? "—" : nextIrb + "d"}, h("small", {text: "Next IRB renewal"})),
     (function () {
       var c = cashNow();
@@ -963,11 +958,6 @@ function vLabHome() {
       return h("div", {class: "card stat" + (c.balance <= c.threshold * 1.8 ? " bad" : ""), text: "$" + c.balance},
         h("small", {text: "Subject cash box"}));
     })()));
-  var left = h("div", {class: "card"}, h("div", {class: "row sp"}, h("h3", {text: "On your plate", style: "margin:0"}),
-    h("button", {class: "link small", text: "All chores", onclick: function () { UI.tab = "ladmin"; render(); }})));
-  var items = overdue.concat(soon);
-  if (!items.length) left.appendChild(h("div", {class: "empty", text: "Nothing pressing. The lab runs itself today."}));
-  items.slice(0, 8).forEach(function (t) { left.appendChild(taskRow(t, false)); });
   var right = h("div", {class: "card"}, h("div", {class: "row sp"}, h("h3", {text: "Coming up", style: "margin:0"}),
     h("button", {class: "link small", text: "Shortcuts", onclick: function () { UI.tab = "lrecipes"; render(); }})));
   var dates = [];
@@ -982,7 +972,7 @@ function vLabHome() {
     right.appendChild(h("div", {class: "row sp", style: "padding:5px 0;border-bottom:1px solid var(--line)"},
       h("button", {class: "link", text: d.what, onclick: d.go}), h("span", {class: "row"}, h("span", {class: "small muted", text: fmtDate(d.when)}), dueBadge(d.when))));
   });
-  root.appendChild(h("div", {class: "grid g2"}, left, right));
+  root.appendChild(right);
   return root;
 }
 
@@ -1649,12 +1639,82 @@ function vConcur() {
 
 /* ================= END LAB BRANCH ================= */
 
+/* ---------- Today: one front page for both halves ----------
+   Lists open tasks from Lab and Director together, soonest first, each with a
+   prompt to hand to Claude. Below it, the yearly rhythm: rows of kind "rhythm"
+   {title, month 1-12 or 0 for every month, note, branch}. Everything shown here
+   comes from the private Sheet. A copy without the lab half just shows less. */
+var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function claudePrompt(t) {
+  return t.prompt || ("Help me with this: " + t.title + ". " + (t.notes ? t.notes + " " : "") + "Look in my BU email for the details, do what you can, and check with me before you send or submit anything.");
+}
+function copyBtn(text, label) {
+  return h("button", {class: "btn small", text: label || "Copy for Claude", onclick: function (e) {
+    var b = e.target;
+    navigator.clipboard.writeText(text).then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Could not copy"; });
+  }});
+}
+function todayRow(t) {
+  var d = daysFrom(t.due), lab = t.branch === "lab";
+  var when = d == null ? badge("no date", "idle") : badge(d < 0 ? Math.abs(d) + (d === -1 ? " day late" : " days late") : d === 0 ? "today" : d === 1 ? "tomorrow" : fmtDate(t.due), d < 0 ? "bad" : d <= 7 ? "warn" : "idle");
+  return h("div", {style: "display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)"},
+    h("input", {type: "checkbox", "aria-label": "Done: " + t.title, onchange: function () { t.status = "done"; t.doneAt = todayStr(); save("tasks", t); render(); }}),
+    h("div", {style: "flex:1 1 220px;min-width:0"}, h("b", {text: t.title}), t.notes ? h("div", {class: "small muted", text: t.notes}) : ""),
+    h("div", {class: "row", style: "flex-wrap:wrap;gap:6px"}, when, h("span", {class: "small muted", text: lab ? "Lab" : "Director"}),
+      /^https:\/\//.test(t.link || "") ? h("a", {class: "btn small", href: t.link, target: "_blank", rel: "noopener", text: "Open"}) : "",
+      copyBtn(claudePrompt(t), "Give to Claude"),
+      h("button", {class: "x", "aria-label": "Edit " + t.title, text: "\u270e", onclick: function () { taskDlg(t); }})));
+}
+function vToday() {
+  var root = h("div", {class: "grid"});
+  var open = S.tasks.filter(function (t) { return t.status !== "done"; }).sort(function (a, b) { return (a.due || "9999").localeCompare(b.due || "9999"); });
+  var groups = [["Now", function (d) { return d != null && d <= 7; }], ["Next 6 weeks", function (d) { return d != null && d > 7 && d <= 42; }], ["Later, or no date", function (d) { return d == null || d > 42; }]];
+  var card = h("div", {class: "card"});
+  if (!open.length) card.appendChild(h("div", {class: "empty", text: "Nothing on the list. Ask Claude to check your email for new deadlines."}));
+  groups.forEach(function (g) {
+    var rows = open.filter(function (t) { return g[1](daysFrom(t.due)); });
+    if (!rows.length) return;
+    card.appendChild(h("h3", {text: g[0], style: card.children.length ? "margin-top:20px" : ""}));
+    rows.forEach(function (t) { card.appendChild(todayRow(t)); });
+  });
+  var title = h("input", {type: "text", placeholder: "Add something", "aria-label": "New task", style: "flex:1 1 200px"}), due = h("input", {type: "date", "aria-label": "Due date"});
+  function addIt() {
+    if (!title.value.trim()) return title.focus();
+    var t = {id: "task-" + uid(), title: title.value.trim(), due: due.value, status: "open", cat: "Other", notes: "", studentId: "", branch: branch()};
+    S.tasks.push(t); save("tasks", t); render();
+  }
+  title.addEventListener("keydown", function (e) { if (e.key === "Enter") addIt(); });
+  card.appendChild(h("div", {class: "row", style: "flex-wrap:wrap;gap:8px;margin-top:16px"}, title, due, h("button", {class: "btn primary", text: "Add to " + (branch() === "lab" ? "Lab" : "Director"), onclick: addIt}),
+    copyBtn("Check my BU email for new deadlines, reviews, letters, approvals and invoices since you last looked. Update the Today list in my BU Dashboard. Do what you can yourself, and check with me before you send or submit anything.", "Copy: refresh this list")));
+  root.appendChild(card);
+
+  if (S.archive) {
+    var rh = S.archive.history.filter(function (x) { return x.kind === "rhythm"; }), m = new Date().getMonth() + 1;
+    if (rh.length) {
+      var show = UI.fullYear ? 12 : 3, c2 = h("div", {class: "card"}, h("div", {class: "row sp"}, h("h3", {text: "What usually comes next", style: "margin:0"}),
+        h("button", {class: "link small", text: UI.fullYear ? "Show 3 months" : "Show the whole year", onclick: function () { UI.fullYear = !UI.fullYear; render(); }})));
+      var grid = h("div", {style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:20px;margin-top:12px"});
+      function col(name, rows) {
+        var b = h("div", {}, h("b", {text: name}));
+        rows.forEach(function (r) { b.appendChild(h("div", {style: "padding:7px 0;border-top:1px solid var(--line);margin-top:7px"}, h("div", {text: r.title}), r.note ? h("div", {class: "small muted", text: r.note}) : "")); });
+        if (!rows.length) b.appendChild(h("div", {class: "small muted", style: "margin-top:7px", text: "Nothing on file"}));
+        return b;
+      }
+      for (var i = 0; i < show; i++) { (function (n) { grid.appendChild(col(MONTHS[n - 1], rh.filter(function (x) { return x.month === n; }))); })((m - 1 + i) % 12 + 1); }
+      var every = rh.filter(function (x) { return !x.month; });
+      if (every.length) grid.appendChild(col("Every month", every));
+      c2.appendChild(grid); root.appendChild(c2);
+    }
+  }
+  return root;
+}
+
 /* ---------- overview ---------- */
 function vHome() {
   var root = h("div", {});
   UI.ov = UI.ov || "dash";
-  root.appendChild(subtabs("Overview", [["dash", "Dashboard"], ["tasks", "Tasks"], ["notes", "Notes"]], UI.ov, function (v) { UI.ov = v; UI.hv = "ov" + v; render(); }));
-  root.appendChild(UI.ov === "notes" ? vNotes() : UI.ov === "tasks" ? vTasks() : vOverview());
+  root.appendChild(subtabs("Overview", [["dash", "Today"], ["reports", "Program at a glance"], ["tasks", "All tasks"], ["notes", "Notes"]], UI.ov, function (v) { UI.ov = v; UI.hv = "ov" + v; render(); }));
+  root.appendChild(UI.ov === "notes" ? vNotes() : UI.ov === "tasks" ? vTasks() : UI.ov === "reports" ? vOverview() : vToday());
   return root;
 }
 function openTasks() { return dirTasks().filter(function (t) { return t.status !== "done"; }); }
@@ -1696,7 +1756,7 @@ function vOverview() {
 }
 
 /* ---------- tasks ---------- */
-var CATS = ["Admissions", "Annual report", "Admin", "Compliance", "Curriculum", "Funding", "Grants", "Lab", "Meetings", "Reporting", "Students", "Other"];
+var CATS = ["Reviews", "Letters", "Teaching", "Admissions", "Annual report", "Admin", "Compliance", "Curriculum", "Funding", "Grants", "Lab", "Meetings", "Reporting", "Students", "Other"];
 function taskRow(t, showStudent) {
   var d = daysFrom(t.due), st = t.status === "done";
   var due = t.due ? (st ? badge(fmtDate(t.due), "idle") : badge(d < 0 ? "Overdue " + fmtDate(t.due) : fmtDate(t.due), d < 0 ? "bad" : d <= 7 ? "warn" : "idle")) : null;
