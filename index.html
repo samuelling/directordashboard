@@ -2701,7 +2701,7 @@ function vSources() {
       ["BBC_StrategicPlan_2014.docx", "Dropped from the dashboard"],
       ["BBC_agenda_April2014.docx", "Dropped from the dashboard"]]],
     ["Gathered from the web", [
-      ["BU Graduate Student Handbook 2026/2027", "The full handbook, searchable under Tools"],
+      ["BU Graduate Student Handbook 2026/2027", "The full handbook, searchable under Reference"],
       ["OpenBU institutional repository", "Dissertations, committees, advisors and years"],
       ["PBS BBC faculty page", "The faculty roster"],
       ["Lab pages, ORCID and OSF", "Student CVs and alumni career outcomes"]]]
@@ -2744,7 +2744,7 @@ function hlight(txt, q, tag) {
 function vTools() {
   var root = h("div", {});
   UI.tv = UI.tv || "handbook";
-  root.appendChild(subtabs("Tools", [["handbook", "Student handbook"], ["program", "Program reference"], ["links", "Links"], ["sheets", "Sheets"], ["sources", "Source data"], ["handoff", "Handoff"], ["settings", "Settings"]], UI.tv, function (v) { UI.tv = v; UI.hv = "tv" + v; render(); }));
+  root.appendChild(subtabs("Reference", [["handbook", "Student handbook"], ["program", "Program reference"], ["links", "Links"], ["sheets", "Sheets"], ["sources", "Source data"], ["handoff", "Handoff"], ["settings", "Settings"]], UI.tv, function (v) { UI.tv = v; UI.hv = "tv" + v; render(); }));
   if (UI.tv === "settings") { root.appendChild(vSettings()); return root; }
   if (UI.tv === "links") { root.appendChild(vLinks()); return root; }
   if (UI.tv === "handoff") { root.appendChild(vHandoff()); return root; }
