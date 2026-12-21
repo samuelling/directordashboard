@@ -410,7 +410,7 @@ function cvCell(st) {
   if (b) td.appendChild(h("div", {class: "small muted", text: (b.src === "content" ? "latest entry " : b.src === "file" ? "file saved " : "server ") + b.raw}));
   return td;
 }
-var CMTE = [["adv", "Advisory committee"], ["pros", "Prospectus committee"], ["diss", "Dissertation committee"]];
+var CMTE = [["adv", "Advisory committee"], ["qual", "Qualifying exam committee"], ["pros", "Prospectus committee"], ["diss", "Dissertation committee"]];
 function cmteOf(st, k) { return ((st && st.cmte) || {})[k] || []; }
 function cmteAll(st) {
   var seen = {}, out = [];
@@ -1978,30 +1978,30 @@ function vCommittees() {
       var l = cmteOf(st, k);
       return l.length ? h("td", {class: "small", text: l.join(", ")}) : h("td", {class: "small muted", text: "—"});
     }
-    tb.appendChild(h("tr", {}, h("td", {}, h("button", {class: "link", text: st.name, onclick: function () { studentDlg(st); }})), h("td", {text: st.advisor}), yearCell(st), cell("adv"), cell("pros"), cell("diss")));
+    tb.appendChild(h("tr", {}, h("td", {}, h("button", {class: "link", text: st.name, onclick: function () { studentDlg(st); }})), h("td", {text: st.advisor}), yearCell(st), cell("adv"), cell("qual"), cell("pros"), cell("diss")));
   });
-  root.appendChild(h("div", {class: "tw"}, h("table", {}, h("thead", {}, h("tr", {}, ["Student", "Major professor", "Year", "Advisory", "Prospectus", "Dissertation"].map(function (x) { return h("th", {text: x}); }))), tb)));
+  root.appendChild(h("div", {class: "tw"}, h("table", {}, h("thead", {}, h("tr", {}, ["Student", "Major professor", "Year", "Advisory", "Quals", "Prospectus", "Dissertation"].map(function (x) { return h("th", {text: x}); }))), tb)));
   return root;
 }
 function vCmteLoad() {
   var root = h("div", {});
   root.appendChild(h("p", {class: "hint", text: "How much committee service each faculty member is carrying, so it can be spread fairly. Counts current students only."}));
   var act = S.students.filter(function (st) { return st.status === "active"; }), by = {};
-  function bump(n, key, who) { if (!n) return; var r = by[n] = by[n] || {name: n, advise: [], adv: [], pros: [], diss: []}; r[key].push(who); }
+  function bump(n, key, who) { if (!n) return; var r = by[n] = by[n] || {name: n, advise: [], adv: [], qual: [], pros: [], diss: []}; r[key].push(who); }
   act.forEach(function (st) {
     bump(st.advisor, "advise", st.name);
     CMTE.forEach(function (c) { cmteOf(st, c[0]).forEach(function (n) { if (n !== st.advisor) bump(n, c[0], st.name); }); });
   });
   var rows = Object.keys(by).map(function (k) { return by[k]; });
-  rows.forEach(function (r) { r.total = r.advise.length + Math.max(r.adv.length, r.pros.length, r.diss.length); });
+  rows.forEach(function (r) { r.total = r.advise.length + Math.max(r.adv.length, r.qual.length, r.pros.length, r.diss.length); });
   rows.sort(function (a, b) { return b.total - a.total || a.name.localeCompare(b.name); });
   var tb = h("tbody", {});
   rows.forEach(function (r) {
     function c(l) { return l.length ? h("td", {class: "small", text: l.length + " (" + l.join(", ") + ")"}) : h("td", {class: "small muted", text: "—"}); }
-    tb.appendChild(h("tr", {}, h("td", {text: r.name}), h("td", {text: String(r.advise.length)}), c(r.adv), c(r.pros), c(r.diss)));
+    tb.appendChild(h("tr", {}, h("td", {text: r.name}), h("td", {text: String(r.advise.length)}), c(r.adv), c(r.qual), c(r.pros), c(r.diss)));
   });
-  if (!rows.length) tb.appendChild(h("tr", {}, h("td", {colspan: "5", class: "empty", text: "No committees recorded yet."})));
-  root.appendChild(h("div", {class: "tw"}, h("table", {}, h("thead", {}, h("tr", {}, ["Faculty", "Advises", "Advisory", "Prospectus", "Dissertation"].map(function (x) { return h("th", {text: x}); }))), tb)));
+  if (!rows.length) tb.appendChild(h("tr", {}, h("td", {colspan: "6", class: "empty", text: "No committees recorded yet."})));
+  root.appendChild(h("div", {class: "tw"}, h("table", {}, h("thead", {}, h("tr", {}, ["Faculty", "Advises", "Advisory", "Quals", "Prospectus", "Dissertation"].map(function (x) { return h("th", {text: x}); }))), tb)));
   return root;
 }
 var MS_OPTS = [["todo", "Not started"], ["prog", "In progress"], ["done", "Done"], ["na", "N/A"]];
@@ -2644,7 +2644,10 @@ function facDlg(A, f) {
     if (f.lab) links.appendChild(h("a", {href: f.lab, target: "_blank", rel: "noopener", text: "Lab site"}));
     if (f.profile) links.appendChild(h("a", {href: f.profile, target: "_blank", rel: "noopener", text: "BU profile"}));
     el.appendChild(links);
+    if (f.email) el.appendChild(h("p", {class: "small"}, h("a", {href: "mailto:" + f.email, text: f.email})));
+    if (f.notes) el.appendChild(h("p", {class: "small", style: "border-left:3px solid var(--accent);padding-left:8px", text: f.notes}));
     if (f.blurb) el.appendChild(h("p", {class: "small", style: "color:var(--ink2)", text: f.blurb}));
+    var now = S.students.filter(function (x) { return x.status === "active" && x.advisor !== f.name && cmteAll(x).indexOf(f.name) >= 0; });
     function sec(label, rows, line) {
       el.appendChild(h("div", {class: "sec"}, h("h3", {text: label + " (" + rows.length + ")"})));
       if (!rows.length) { el.appendChild(h("p", {class: "small muted", text: "None on record."})); return; }
@@ -2654,11 +2657,15 @@ function facDlg(A, f) {
       return h("p", {class: "small", style: "margin:3px 0"}, h("button", {class: "link", text: x.name, onclick: function () { close(); studentDlg(x); }}),
         h("span", {class: "muted", text: (progYear(x) ? "  year " + progYear(x) : "")}));
     });
+    sec("Committees now", now, function (x) {
+      var on = CMTE.filter(function (c) { return cmteOf(x, c[0]).indexOf(f.name) >= 0; }).map(function (c) { return c[1].replace(" committee", "").toLowerCase(); });
+      return h("p", {class: "small", style: "margin:3px 0"}, h("button", {class: "link", text: x.name, onclick: function () { close(); studentDlg(x); }}), h("span", {class: "muted", text: "  " + on.join(", ")}));
+    });
     sec("Graduated students", st.past, function (x) {
       return h("p", {class: "small", style: "margin:3px 0"}, h("a", {href: x.url, target: "_blank", rel: "noopener", text: x.name}),
         h("span", {class: "muted", text: "  " + x.year + (x.title ? " · " + x.title.slice(0, 70) : "")}));
     });
-    sec("Committees served on", st.served, function (x) {
+    sec("Dissertation committees served on", st.served, function (x) {
       return h("p", {class: "small", style: "margin:3px 0"}, h("a", {href: x.url, target: "_blank", rel: "noopener", text: x.name}),
         h("span", {class: "muted", text: "  " + x.year + (x.advisor ? " · advised by " + x.advisor : "")}));
     });
