@@ -101,3 +101,11 @@ Alumni career outcomes gathered by web search carry a confidence flag; anything 
 ## Today
 
 Both halves open on Today: open tasks from Lab and Director together, each with a prompt to give to Claude, and the yearly rhythm (rows of kind `rhythm` in the private Sheet).
+
+## On the horizon
+
+The Today page lists open tasks and dated events together, by importance or by date. The nightly check
+reads email and calendars and saves one history row, `kind: "horizon"`, `id: "horizon"`:
+`items` are events (`title, date, end, time, imp, why, link`) and `rank` is importance per task id.
+`imp` is 1 (matters most), 2 (should get done) or 3 (good to know). The arrows on a row change it by hand;
+that is saved in `id: "horizon-mine"`, always wins, and the nightly check never writes to it.
