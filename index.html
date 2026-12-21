@@ -152,6 +152,9 @@ tr.click{cursor:pointer}
  box-shadow:var(--shadow);transition:transform .12s,box-shadow .12s,color .12s,background .12s}
 .subtabs button:hover{color:var(--ink);transform:translateY(-1px);box-shadow:var(--shadow2)}
 .subtabs button[aria-selected="true"]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 38%,transparent);color:var(--accent);font-weight:650}
+/* A page's own row, when the section already has a row above it: quieter, so the levels read apart. */
+body[data-pages="many"] #main>div .subtabs button:not([aria-selected="true"]){background:transparent;border-color:transparent;box-shadow:none}
+body[data-pages="many"] #main>div .subtabs button{padding:3px 11px;font-size:13px}
 .subtabs .sep{width:1px;background:var(--line);margin:2px}
 .skip{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:9px;padding:9px 13px;z-index:50}
 .skip:focus{left:10px;top:10px}
@@ -531,32 +534,55 @@ function loadAll(first) {
 
 /* ---------- shell ---------- */
 var BRANCHES = [["lab", "Lab"], ["dir", "Director"]];
+/* Two levels. Each section is [id, label, pages, accent]; a page is [view, label].
+   A section with one page shows that page's own row of subtabs as its second level. */
 var TABSETS = {
-  dir: [["overview", "Today"], ["people", "People"], ["reviews", "Annual Report"], ["apr", "APR survey"], ["funding", "Funding"], ["program", "Program"], ["tools", "Tools"]],
-  lab: [["lhome", "Today"], ["lconcur", "Concur"], ["lstudies", "Studies"], ["lanalyses", "Analyses"], ["lpeople", "People"], ["lgrants", "Grants"], ["lirb", "Compliance"], ["lsheets", "Sheets"], ["lrecipes", "Shortcuts"], ["ladmin", "Admin"]]
+  dir: [
+    ["today", "Today", [["overview", "Today"]], "overview"],
+    ["people", "People", [["people", "People"]], "people"],
+    ["program", "Program", [["glance", "At a glance"], ["reviews", "Annual report"], ["apr", "APR survey"], ["outcomes", "Learning outcomes"], ["offers", "Offer authorization"]], "program"],
+    ["funding", "Funding", [["funding", "Funding"]], "funding"],
+    ["tools", "Reference", [["tools", "Reference"]], "tools"]
+  ],
+  lab: [
+    ["ltoday", "Today", [["lhome", "Today"], ["ladmin", "All chores"]], "lhome"],
+    ["lresearch", "Research", [["lstudies", "Studies"], ["lanalyses", "Analyses"]], "lstudies"],
+    ["lpeople", "People", [["lpeople", "People"]], "lpeople"],
+    ["lmoney", "Money", [["lgrants", "Grants"], ["lconcur", "Concur"], ["lcash", "Petty cash"]], "lgrants"],
+    ["lrun", "Admin", [["lirb", "Compliance"], ["lsheets", "Sheets"], ["lrecipes", "Shortcuts"]], "lirb"]
+  ]
 };
 function branch() { return UI.branch === "lab" ? "lab" : "dir"; }
 function TABSET() { return TABSETS[branch()]; }
-var TABS = TABSETS.dir;
+/* The section that holds the page on screen. */
+function sectionOf(tab) {
+  var set = TABSET();
+  return set.filter(function (g) { return g[2].some(function (p) { return p[0] === tab; }); })[0] || set[0];
+}
+/* Opening a section returns to the page last used in it. */
+function openSection(g) {
+  var last = (UI.last || {})[g[0]];
+  UI.tab = g[2].some(function (p) { return p[0] === last; }) ? last : g[2][0][0];
+}
 /* The person can drag tabs into the order they like; it is remembered per device. */
 function tabOrder() {
   var set = TABSET(), saved = [];
-  try { saved = JSON.parse(localStorage.getItem("ddtabs:" + branch()) || "[]"); } catch (e) {}
+  try { saved = JSON.parse(localStorage.getItem("ddsections:" + branch()) || "[]"); } catch (e) {}
   var ids = set.map(function (t) { return t[0]; });
   var out = saved.filter(function (x) { return ids.indexOf(x) >= 0; });
   ids.forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
   return out.map(function (id) { return set.filter(function (t) { return t[0] === id; })[0]; });
 }
-function saveTabOrder(ids) { try { localStorage.setItem("ddtabs:" + branch(), JSON.stringify(ids)); } catch (e) {} }
+function saveTabOrder(ids) { try { localStorage.setItem("ddsections:" + branch(), JSON.stringify(ids)); } catch (e) {} }
 function setBranch(b) {
   UI.branch = b;
   try { localStorage.setItem("ddbranch", b); } catch (e) {}
-  var set = TABSETS[b], ids = set.map(function (t) { return t[0]; });
-  if (ids.indexOf(UI.tab) < 0) UI.tab = tabOrder()[0][0];
+  var here = TABSETS[b].some(function (g) { return g[2].some(function (p) { return p[0] === UI.tab; }); });
+  if (!here) openSection(tabOrder()[0]);
   render();
 }
-var VIEWS = {overview: vHome, reviews: vReviews, apr: vApr, funding: vFunding, people: vPeople, program: vProgram, tools: vTools,
-  lhome: vLabHome, lpeople: vLabPeople, lstudies: vStudies, lanalyses: vAnalyses, lgrants: vGrants, lirb: vCompliance, ladmin: vAdmin, lconcur: vConcur, lrecipes: vRecipes,
+var VIEWS = {overview: vHome, glance: vOverview, reviews: vReviews, apr: vApr, funding: vFunding, people: vPeople, outcomes: vOutcomes, offers: vOfferPage, tools: vTools,
+  lhome: vLabHome, lpeople: vLabPeople, lstudies: vStudies, lanalyses: vAnalyses, lgrants: vGrants, lirb: vCompliance, ladmin: vAdmin, lcash: vCash, lconcur: vConcur, lrecipes: vRecipes,
   lsheets: function () { return vSheets("lab"); }};
 
 /* Roving-tabindex keyboard navigation shared by the main tabs and every subtab row. */
@@ -602,10 +628,14 @@ document.addEventListener("click", function (e) {
 function render() {
   if (document.querySelector("dialog[open]")) return; // don't clobber an open editor
   app.textContent = "";
+  var sec = sectionOf(UI.tab), pages = sec[2];
+  var page = pages.filter(function (p) { return p[0] === UI.tab; })[0];
+  if (!page) { page = pages[0]; UI.tab = page[0]; }
+  UI.last = UI.last || {}; UI.last[sec[0]] = UI.tab;
   var burger = h("button", {class: "burger", id: "burger", "aria-expanded": "false", "aria-controls": "tabnav", "aria-label": "Sections",
     onclick: function () { setMenu(document.getElementById("tabnav").classList.contains("open") ? false : true); }},
     h("span", {class: "bars", "aria-hidden": "true"}, h("i", {}), h("i", {}), h("i", {})),
-    h("span", {class: "bl", text: (TABSET().filter(function (t) { return t[0] === UI.tab; })[0] || ["", "Menu"])[1]}));
+    h("span", {class: "bl", text: sec[1]}));
   var sw = h("div", {class: "branches", role: "tablist", "aria-label": "Which side of the job"});
   BRANCHES.forEach(function (b) {
     sw.appendChild(h("button", {role: "tab", "aria-selected": String(branch() === b[0]), text: b[1], onclick: function () { setBranch(b[0]); }}));
@@ -619,8 +649,8 @@ function render() {
   var nav = h("nav", {class: "tabs", id: "tabnav", role: "tablist", "aria-label": "Dashboard sections"});
   tabOrder().forEach(function (t) {
     var btn = h("button", {role: "tab", id: "tab-" + t[0], draggable: "true", "data-tab": t[0], "aria-controls": "main",
-      "aria-selected": String(UI.tab === t[0]), title: "Drag to reorder", text: t[1],
-      onclick: function () { UI.tab = t[0]; setMenu(false); render(); var b = document.getElementById("tab-" + t[0]); if (b && !isNarrow()) b.focus(); }});
+      "aria-selected": String(sec[0] === t[0]), title: "Drag to reorder", text: t[1],
+      onclick: function () { openSection(t); setMenu(false); render(); var b = document.getElementById("tab-" + t[0]); if (b && !isNarrow()) b.focus(); }});
     btn.addEventListener("dragstart", function (e) { nav.dataset.drag = t[0]; btn.classList.add("dragging"); try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", t[0]); } catch (x) {} });
     btn.addEventListener("dragend", function () { btn.classList.remove("dragging"); Array.prototype.forEach.call(nav.children, function (c) { c.classList.remove("dropping"); }); });
     btn.addEventListener("dragover", function (e) { if (!nav.dataset.drag || nav.dataset.drag === t[0]) return; e.preventDefault(); btn.classList.add("dropping"); });
@@ -637,10 +667,12 @@ function render() {
   });
   app.appendChild(nav);
   wireTablist(nav);
-  document.body.dataset.tab = UI.tab;
+  document.body.dataset.tab = sec[3];
   document.body.dataset.branch = branch();
-  var panel = h("main", {id: "main", role: "tabpanel", tabindex: "-1", "aria-labelledby": "tab-" + UI.tab});
-  panel.appendChild((VIEWS[UI.tab] || vOverview)());
+  var panel = h("main", {id: "main", role: "tabpanel", tabindex: "-1", "aria-labelledby": "tab-" + sec[0]});
+  if (pages.length > 1) panel.appendChild(subtabs(sec[1] + " pages", pages, UI.tab, function (v) { UI.tab = v; UI.hv = v; render(); }));
+  document.body.dataset.pages = pages.length > 1 ? "many" : "one";
+  panel.appendChild((VIEWS[UI.tab] || vHome)());
   app.appendChild(panel);
   sortable();
 }
@@ -1215,9 +1247,14 @@ function cashCard() {
     h("button", {class: "link small", text: cashLive.state === "loading" ? "…" : "Refresh", onclick: function () { cashLoad(true); render(); }})));
   return card;
 }
+function vCash() {
+  var root = h("div", {});
+  if (!archiveGuard(root)) return root;
+  root.appendChild(cashCard() || h("div", {class: "card empty", text: "No petty cash box on file."}));
+  return root;
+}
 function vAdmin() {
   var root = h("div", {});
-  if (S.archive) { var cc = cashCard(); if (cc) root.appendChild(cc); }
   UI.taskFilter = UI.taskFilter || "open";
   var sel = h("select", {onchange: function (e) { UI.taskFilter = e.target.value; render(); }},
     [["open", "Open"], ["done", "Done"], ["all", "All"]].map(function (o) { return h("option", {value: o[0], text: o[1], selected: UI.taskFilter === o[0]}); }));
@@ -1713,8 +1750,8 @@ function vToday() {
 function vHome() {
   var root = h("div", {});
   UI.ov = UI.ov || "dash";
-  root.appendChild(subtabs("Overview", [["dash", "Today"], ["reports", "Program at a glance"], ["tasks", "All tasks"], ["notes", "Notes"]], UI.ov, function (v) { UI.ov = v; UI.hv = "ov" + v; render(); }));
-  root.appendChild(UI.ov === "notes" ? vNotes() : UI.ov === "tasks" ? vTasks() : UI.ov === "reports" ? vOverview() : vToday());
+  root.appendChild(subtabs("Overview", [["dash", "Today"], ["tasks", "All tasks"], ["notes", "Notes"]], UI.ov, function (v) { UI.ov = v; UI.hv = "ov" + v; render(); }));
+  root.appendChild(UI.ov === "notes" ? vNotes() : UI.ov === "tasks" ? vTasks() : vToday());
   return root;
 }
 function openTasks() { return dirTasks().filter(function (t) { return t.status !== "done"; }); }
@@ -2853,7 +2890,7 @@ function loadArchive() {
     hist.loading = false;
     if (r && r.ok) { S.archive = r.archive; prefsCache = {dir: null, lab: null}; } else hist.error = r && r.error === "unknown action" ? "The backend script needs the latest update." : "Could not load the archive.";
     setSync("", false); render();
-  }).catch(function () { hist.loading = false; hist.error = "Could not reach the server."; setSync("", false); if (["people", "program", "funding", "reviews", "tools", "lhome", "lpeople", "lstudies", "lanalyses", "lgrants", "lirb", "ladmin", "lconcur", "lrecipes", "lsheets"].indexOf(UI.tab) >= 0) render(); });
+  }).catch(function () { hist.loading = false; hist.error = "Could not reach the server."; setSync("", false); if (["people", "glance", "outcomes", "offers", "funding", "reviews", "tools", "lhome", "lcash", "lpeople", "lstudies", "lanalyses", "lgrants", "lirb", "ladmin", "lconcur", "lrecipes", "lsheets"].indexOf(UI.tab) >= 0) render(); });
 }
 function hSlug(x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 function pctOf(o) { return o ? o.target + "% / " + o.acceptable + "% / " + o.needs + "%" : "—"; }
@@ -2883,16 +2920,17 @@ function vPeople() {
 }
 
 /* ---------- program: how the program itself has done over time ---------- */
-function vProgram() {
+function vOutcomes() {
   var root = h("div", {});
-  UI.pv = UI.pv || "outcomes";
-  root.appendChild(subtabs("Program", [["outcomes", "Learning outcomes"], ["offers", "Offer authorization"]],
-    UI.pv, function (v) { UI.pv = v; UI.hv = "pv" + v; render(); }));
   if (!archiveGuard(root)) return root;
-  if (UI.pv === "offers") { root.appendChild(vOffers()); return root; }
   root.appendChild(h("p", {class: "hint", text: "How the program has done against its learning outcomes, cycle by cycle."}));
   if (!S.reviews && !revState.loading && !revState.error) loadReviews();
   root.appendChild(histOutcomes(S.archive));
+  return root;
+}
+function vOfferPage() {
+  var root = h("div", {});
+  if (archiveGuard(root)) root.appendChild(vOffers());
   return root;
 }
 
