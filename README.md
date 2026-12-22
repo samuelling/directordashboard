@@ -46,6 +46,10 @@ Two levels on each half: a section, then its pages. The model is `TABSETS` in `i
 
 A Claude scheduled task reads email every night, updates the tasks, and saves one row of kind `desk` in the `history` collection: `{id:"desk-check", kind:"desk", checked, pick, why, since}`. The Today page shows `pick` as the task of the day and `checked` as the last check time; with no pick it shows the next task due. The button opens Claude with the request already typed (`claude.ai/new?q=`), so nothing secret sits in this page.
 
+## Alerts on the Mac, iPhone and iPad
+
+The **Alerts** card on Today turns on Web Push for the device you're on: Safari on the Mac, or on iPhone and iPad the Home Screen app (Share > Add to Home Screen, open it, enter the key once, then Turn on alerts). The hourly inbox task and the nightly desk check post short alerts through the Cloudflare Worker in `push/`; tapping one opens the dashboard or the Outlook drafts. The card also lists recent alerts and which devices get them. Details in `push/README.md`. `sw.js` only shows alerts and caches nothing.
+
 ## Hiding rows and columns
 
 Every table carries a **Hide rows or columns** control above it. In hiding mode each row

@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>BU Dashboard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BU Dashboard">
+<meta name="theme-color" content="#a3231b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1749,10 +1755,115 @@ document.addEventListener("visibilitychange", function () {
   if (document.visibilityState !== "visible" || !UI.asked || !KEY) return;
   loadAll(); loadArchive();
 });
+
+/* ---------- alerts (Web Push to this device) ----------
+   The scheduled Claude tasks post alerts to a small Cloudflare Worker (push/ in this repo),
+   which sends them to every device that turned alerts on here. Turning alerts on sends the
+   director key to the Worker once, which checks it with the backend and does not keep it. */
+var PUSH = "https://bu-dashboard-push.samuelling.workers.dev";
+var AL = {state: "", sub: null, feed: null, vapid: null, msg: "", busy: false};
+function alIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+function alStandalone() { return navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches); }
+function alSupported() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
+function alLabel() {
+  var u = navigator.userAgent, dev = /iPhone/.test(u) ? "iPhone" : alIOS() ? "iPad" : /Mac/.test(u) ? "Mac" : /Android/.test(u) ? "Android" : "Computer";
+  var br = alStandalone() ? "Home Screen app" : /Edg\//.test(u) ? "Edge" : /Chrome\//.test(u) ? "Chrome" : /Firefox\//.test(u) ? "Firefox" : /Safari\//.test(u) ? "Safari" : "browser";
+  return dev + ", " + br;
+}
+function alPost(path, data) {
+  return fetch(PUSH + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)}).then(function (r) { return r.json(); });
+}
+function alKey(b64) {
+  var s = atob(b64.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64.length + 3) % 4)), a = new Uint8Array(s.length);
+  for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return a;
+}
+function alRefresh() {
+  if (!alSupported()) { AL.state = alIOS() && !alStandalone() ? "install" : "unsupported"; return Promise.resolve(); }
+  if (!AL.vapid) fetch(PUSH + "/vapid").then(function (r) { return r.json(); }).then(function (j) { AL.vapid = j.key; }).catch(function () {});
+  return navigator.serviceWorker.register("sw.js", {scope: "./"}).then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) {
+    AL.sub = s;
+    AL.state = Notification.permission === "denied" ? "denied" : (s && Notification.permission === "granted") ? "on" : "off";
+    return alPost("/feed", {key: KEY, endpoint: s ? s.endpoint : ""}).then(function (j) { if (j && j.ok) AL.feed = j; }).catch(function () {});
+  }).catch(function () { AL.state = "unsupported"; });
+}
+function alOn(after) {
+  AL.busy = true; AL.msg = "";
+  /* Safari wants the permission request straight from the tap. */
+  Notification.requestPermission().then(function (p) {
+    if (p !== "granted") { AL.state = p === "denied" ? "denied" : "off"; throw new Error("perm"); }
+    return Promise.all([navigator.serviceWorker.ready, AL.vapid ? AL.vapid : fetch(PUSH + "/vapid").then(function (r) { return r.json(); }).then(function (j) { return j.key; })]);
+  }).then(function (x) {
+    return x[0].pushManager.getSubscription().then(function (old) { return old || x[0].pushManager.subscribe({userVisibleOnly: true, applicationServerKey: alKey(x[1])}); });
+  }).then(function (s) {
+    AL.sub = s;
+    return alPost("/subscribe", {key: KEY, sub: s.toJSON(), label: alLabel()});
+  }).then(function (j) {
+    if (!j || !j.ok) throw new Error(j && j.error || "fail");
+    AL.state = "on"; AL.msg = "Alerts are on for this device.";
+  }).catch(function (e) {
+    if (e && e.message !== "perm") AL.msg = "Could not turn alerts on (" + (e.message || "error") + "). Try again in a minute.";
+  }).then(function () { AL.busy = false; return alRefresh(); }).then(after, after);
+}
+function alOff(after) {
+  AL.busy = true;
+  var s = AL.sub;
+  (s ? alPost("/unsubscribe", {key: KEY, endpoint: s.endpoint}).catch(function () {}).then(function () { return s.unsubscribe(); }) : Promise.resolve())
+    .then(function () { AL.sub = null; AL.state = "off"; AL.msg = "Alerts are off for this device."; }, function () {})
+    .then(function () { AL.busy = false; return alRefresh(); }).then(after, after);
+}
+function alTest(after) {
+  AL.busy = true;
+  alPost("/test", {key: KEY}).then(function (j) { AL.msg = j && j.ok ? "Test sent to " + j.sent + " device" + (j.sent === 1 ? "" : "s") + "." : "Test failed."; }, function () { AL.msg = "Test failed."; })
+    .then(function () { AL.busy = false; after(); });
+}
+function alertsCard() {
+  var card = h("div", {class: "card"});
+  function draw() {
+    card.textContent = "";
+    var head = h("div", {class: "row sp", style: "flex-wrap:wrap;gap:8px"}, h("h3", {text: "Alerts", style: "margin:0"}));
+    var btns = h("div", {class: "row", style: "flex-wrap:wrap;gap:8px"});
+    var st = AL.state, line = "";
+    if (!st) line = "Checking this device…";
+    else if (st === "install") line = "On iPhone or iPad, alerts need the Home Screen app: tap Share, then Add to Home Screen, open BU Dashboard from there, and tap Turn on alerts.";
+    else if (st === "unsupported") line = "This browser can't receive alerts. Use Safari on the Mac, or the Home Screen app on iPhone or iPad.";
+    else if (st === "denied") line = "Alerts are blocked for this site. In Safari: Settings > Websites > Notifications (Mac), or Settings > Notifications > BU Dashboard (iPhone), then reload.";
+    else if (st === "on") line = "On for this device. New drafts, flagged email and the morning task of the day show up here.";
+    else line = "Get a notification here when the hourly inbox check leaves drafts or flags, and when the nightly desk check finds something due.";
+    if (st === "off") btns.appendChild(h("button", {class: "btn primary", text: AL.busy ? "Working…" : "Turn on alerts", disabled: AL.busy ? "" : null, onclick: function () { alOn(draw); draw(); }}));
+    if (st === "on") {
+      btns.appendChild(h("button", {class: "btn", text: "Send a test", disabled: AL.busy ? "" : null, onclick: function () { alTest(draw); draw(); }}));
+      btns.appendChild(h("button", {class: "btn", text: "Turn off here", disabled: AL.busy ? "" : null, onclick: function () { alOff(draw); draw(); }}));
+    }
+    head.appendChild(btns);
+    card.appendChild(head);
+    card.appendChild(h("p", {class: "small muted", style: "margin:8px 0 0", text: line}));
+    if (AL.msg) card.appendChild(h("p", {class: "small", style: "margin:6px 0 0", text: AL.msg}));
+    var f = AL.feed;
+    if (f && f.devices) card.appendChild(h("p", {class: "small muted", style: "margin:6px 0 0", text: f.devices.length ? "Devices with alerts: " + f.devices.map(function (d) { return d.label + (d.mine ? " (this one)" : ""); }).join(", ") + "." : "No devices have alerts yet."}));
+    var log = (f && f.log || []).filter(function (x) { return x.kind !== "test"; }).slice(0, 8);
+    if (log.length) {
+      var det = h("details", {style: "margin-top:10px"}, h("summary", {class: "small", text: "Recent alerts"}));
+      log.forEach(function (x) {
+        var when = new Date(x.t);
+        det.appendChild(h("div", {style: "padding:8px 0;border-top:1px solid var(--line)"},
+          h("div", {class: "row sp", style: "gap:8px"}, h("strong", {class: "small", text: x.title}),
+            h("span", {class: "small muted", text: isNaN(when) ? "" : when.toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})})),
+          x.body ? h("div", {class: "small", style: "white-space:pre-line;color:var(--ink2)", text: x.body}) : null,
+          x.url ? h("a", {class: "small", href: x.url, target: "_blank", rel: "noopener", text: "Open"}) : null));
+      });
+      card.appendChild(det);
+    }
+  }
+  draw();
+  if (!AL.state || !AL.feed) alRefresh().then(draw, draw);
+  return card;
+}
 function vToday() {
   var root = h("div", {class: "grid"});
   var open = S.tasks.filter(function (t) { return t.status !== "done"; }).sort(function (a, b) { return (a.due || "9999").localeCompare(b.due || "9999"); });
   root.appendChild(todayTop(open));
+  root.appendChild(alertsCard());
   /* Tasks and dated events in one list. The nightly check ranks them from email and calendar and saves
      one row of kind "horizon": {items: [{title, date, end, time, imp, why, link}], rank: {taskId: {imp, why}}}.
      imp is 1 (matters most) to 3. A rank set here by hand is kept in "horizon-mine" and always wins. */
